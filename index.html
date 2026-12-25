@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>네온 무한 테트리스</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">ENDLESS</span>
+        <h1>NEON TETRIS</h1>
+      </div>
+      <div class="topbar-controls">
+        <button id="bgmBtn" class="icon-btn active" type="button" title="배경음악 켜기/끄기">
+          <span class="btn-icon" id="bgmIcon">♫</span>
+          <span>BGM</span>
+        </button>
+        <button id="sfxBtn" class="icon-btn active" type="button" title="효과음 켜기/끄기">
+          <span class="btn-icon" id="sfxIcon">🔊</span>
+          <span>SFX</span>
+        </button>
+        <label class="volume-wrap" title="볼륨">
+          <input id="volumeSlider" type="range" min="0" max="100" value="45" aria-label="볼륨">
+        </label>
+        <button id="pauseBtn" class="icon-btn" type="button" disabled>일시정지</button>
+        <button id="restartBtn" class="icon-btn" type="button">재시작</button>
+      </div>
+    </header>
+
+    <section class="game-layout">
+      <!-- Left panel: Hold + Controls -->
+      <aside class="side-panel left-panel">
+        <div class="panel-card preview-card">
+          <div class="card-label">HOLD <kbd>C</kbd></div>
+          <canvas id="holdCanvas" width="120" height="90"></canvas>
+        </div>
+
+        <div class="panel-card stats-card">
+          <div class="stat-item">
+            <span class="stat-label">최고 점수</span>
+            <span class="stat-value best" id="bestScore">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">지운 줄</span>
+            <span class="stat-value" id="linesCount">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">최대 콤보</span>
+            <span class="stat-value accent" id="maxCombo">0</span>
+          </div>
+          <div class="mode-pill">난이도 고정 · 무한 모드</div>
+        </div>
+
+        <div class="panel-card controls-card">
+          <div class="card-label">조작법</div>
+          <ul class="key-list">
+            <li><kbd>←</kbd><kbd>→</kbd> <span>이동</span></li>
+            <li><kbd>↑</kbd> / <kbd>X</kbd> <span>오른쪽 회전</span></li>
+            <li><kbd>Z</kbd> <span>왼쪽 회전</span></li>
+            <li><kbd>↓</kbd> <span>소프트 드롭</span></li>
+            <li><kbd>Space</kbd> <span>하드 드롭</span></li>
+            <li><kbd>C</kbd> / <kbd>Shift</kbd> <span>홀드</span></li>
+            <li><kbd>P</kbd> <span>일시정지</span></li>
+            <li><kbd>M</kbd> <span>BGM 토글</span></li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- Center: Board -->
+      <div class="board-stage" id="boardStage">
+        <div class="board-frame" id="boardFrame">
+          <canvas id="boardCanvas" width="320" height="640"></canvas>
+          <canvas id="fxCanvas" width="520" height="760" aria-hidden="true"></canvas>
+
+          <!-- Start Overlay -->
+          <div class="overlay" id="startOverlay">
+            <div class="overlay-card">
+              <div class="overlay-tag">ENDLESS ARCADE</div>
+              <h2>무한 테트리스</h2>
+              <p>스테이지 없음 · 난이도 고정<br>콤보를 이어 화려한 이펙트와 함께 최고 점수에 도전하세요!</p>
+              <button id="startBtn" class="primary-btn" type="button">게임 시작</button>
+              <div class="overlay-hint">엔터(Enter) 또는 스페이스바로 시작 · BGM 자동 재생</div>
+            </div>
+          </div>
+
+          <!-- Pause Overlay -->
+          <div class="overlay hidden" id="pauseOverlay">
+            <div class="overlay-card compact">
+              <h2>일시정지</h2>
+              <p>계속하려면 <kbd>P</kbd> 또는 버튼을 누르세요.</p>
+              <button id="resumeBtn" class="primary-btn" type="button">계속하기</button>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay -->
+          <div class="overlay hidden" id="gameOverOverlay">
+            <div class="overlay-card">
+              <div class="overlay-tag danger">GAME OVER</div>
+              <h2>게임 종료</h2>
+              <div class="result-grid">
+                <div class="result-box">
+                  <span>최종 점수</span>
+                  <strong id="finalScore">0</strong>
+                </div>
+                <div class="result-box">
+                  <span>최고 점수</span>
+                  <strong id="finalBest">0</strong>
+                </div>
+                <div class="result-box">
+                  <span>지운 줄</span>
+                  <strong id="finalLines">0</strong>
+                </div>
+                <div class="result-box">
+                  <span>최대 콤보</span>
+                  <strong id="finalCombo">0</strong>
+                </div>
+              </div>
+              <div class="new-record hidden" id="newRecordBadge">🎉 NEW HIGH SCORE!</div>
+              <button id="retryBtn" class="primary-btn" type="button">다시 도전</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right panel: Score, Combo, Next -->
+      <aside class="side-panel right-panel">
+        <div class="panel-card score-card">
+          <div class="card-label">SCORE</div>
+          <div class="score-value" id="scoreValue">0</div>
+          <div class="combo-meter" id="comboMeter">
+            <span class="combo-label">COMBO</span>
+            <span class="combo-value" id="comboValue">0</span>
+          </div>
+        </div>
+
+        <div class="panel-card preview-card next-card">
+          <div class="card-label">NEXT</div>
+          <canvas id="nextCanvas" width="120" height="270"></canvas>
+        </div>
+
+        <div class="panel-card tip-card">
+          <div class="card-label">COMBO FX</div>
+          <p>연속으로 줄을 지우면 콤보가 올라가며 점수 배율과 폭발 이펙트가 더욱 화려해집니다.</p>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1211,8 +1211,12 @@
     spawnPiece();
     drawNextPreview();
 
-    audio.resetBgm();
-    audio.startBgm();
+    try {
+      audio.resetBgm();
+      audio.startBgm();
+    } catch {
+      // ignore audio init failures on restricted browsers
+    }
   }
 
   function togglePause() {

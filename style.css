@@ -413,11 +413,11 @@ html, body {
 /* Mobile Touch Controls */
 .touch-controls {
   width: 100%;
-  max-width: 480px;
+  max-width: 500px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 36px;
   padding: 4px 2px 2px;
   flex-shrink: 0;
 }
@@ -425,7 +425,7 @@ html, body {
 .touch-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .touch-group:first-child {

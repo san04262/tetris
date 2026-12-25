@@ -7,7 +7,7 @@
   const BLOCK = 32;
 
   // Constant comfortable fall speed (no difficulty increase over time)
-  const FIXED_DROP_INTERVAL = 700; // ms per row
+  const FIXED_DROP_INTERVAL = 1400; // ms per row (0.5x speed)
   const SOFT_DROP_INTERVAL = 45;
   const LOCK_DELAY = 480;
   const MAX_LOCK_RESETS = 15;

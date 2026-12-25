@@ -239,7 +239,7 @@
   };
 
   const PIECE_TYPES = Object.keys(TETROMINOS);
-  const EASY_PIECE_TYPES = PIECE_TYPES.filter((t) => t !== "S" && t !== "Z");
+  const EASY_PIECE_TYPES = PIECE_TYPES.filter((t) => t !== "S" && t !== "Z" && t !== "T");
   const RAINBOW_PALETTE = ["#22f3ff", "#ff3cac", "#ffd166", "#4dff9e", "#c77dff", "#ff9f43", "#ffffff"];
 
   // DOM elements
@@ -1647,7 +1647,7 @@
     // Apply immediately to upcoming pieces
     bag = [];
     if (easyMode) {
-      nextQueue = nextQueue.filter((t) => t !== "S" && t !== "Z");
+      nextQueue = nextQueue.filter((t) => t !== "S" && t !== "Z" && t !== "T");
     }
     ensureNextQueue();
     drawNextPreview();

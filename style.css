@@ -118,6 +118,7 @@ html, body {
   height: 100%;
   border-radius: 14px;
   background: #060919;
+  touch-action: none;
 }
 
 #fxCanvas {
@@ -412,36 +413,46 @@ html, body {
 /* Mobile Touch Controls */
 .touch-controls {
   width: 100%;
-  max-width: 460px;
+  max-width: 480px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 2px 4px 0;
+  gap: 12px;
+  padding: 4px 2px 2px;
   flex-shrink: 0;
 }
 
 .touch-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+.touch-group:first-child {
+  flex: 1.45;
+}
+
+.touch-group:last-child {
+  flex: 1;
+  justify-content: flex-end;
 }
 
 .touch-btn {
-  width: 58px;
-  height: 54px;
-  border-radius: 15px;
-  border: 1px solid rgba(140, 190, 255, 0.3);
-  background: linear-gradient(180deg, rgba(22, 32, 72, 0.86), rgba(10, 15, 38, 0.92));
+  flex: 1;
+  min-width: 56px;
+  height: 70px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(140, 190, 255, 0.36);
+  background: linear-gradient(180deg, rgba(24, 36, 80, 0.9), rgba(10, 15, 38, 0.95));
   color: #eef6ff;
-  font-size: 22px;
+  font-size: 27px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   touch-action: none;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
 }
 
@@ -449,19 +460,19 @@ html, body {
 .touch-btn.pressed {
   transform: scale(0.92);
   border-color: var(--cyan);
-  background: linear-gradient(180deg, rgba(34, 243, 255, 0.28), rgba(155, 92, 255, 0.28));
+  background: linear-gradient(180deg, rgba(34, 243, 255, 0.32), rgba(155, 92, 255, 0.32));
 }
 
 .rotate-btn {
-  width: 62px;
-  border-color: rgba(199, 125, 255, 0.5);
+  border-color: rgba(199, 125, 255, 0.58);
   color: #e6c6ff;
+  font-size: 30px;
 }
 
 .drop-btn {
-  width: 62px;
-  border-color: rgba(255, 60, 172, 0.55);
+  border-color: rgba(255, 60, 172, 0.6);
   color: #ff99d6;
+  font-size: 29px;
 }
 
 /* Hide touch controls on wide desktop mice-only screens */
@@ -478,13 +489,12 @@ html, body {
 /* Ultra compact phones */
 @media (max-height: 680px) {
   .touch-btn {
-    width: 52px;
-    height: 46px;
-    font-size: 19px;
-    border-radius: 12px;
+    height: 58px;
+    font-size: 23px;
+    border-radius: 14px;
   }
   .rotate-btn, .drop-btn {
-    width: 56px;
+    font-size: 25px;
   }
 }
 

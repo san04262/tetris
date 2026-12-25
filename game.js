@@ -1476,6 +1476,106 @@
   bindTapButton(btnRotate, () => tryRotate(1));
   bindTapButton(btnDrop, () => hardDrop());
 
+  // Direct touch/pointer gestures on the board canvas:
+  // - Tap: rotate block
+  // - Drag left/right: move block horizontally
+  // - Drag down: soft drop fast
+  const gesture = {
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    anchorX: 0,
+    anchorY: 0,
+    startTime: 0,
+    dragged: false,
+  };
+
+  function getCellPixelSize() {
+    const rect = boardCanvas.getBoundingClientRect();
+    return rect.width > 0 ? rect.width / COLS : BLOCK;
+  }
+
+  boardCanvas.addEventListener("pointerdown", (e) => {
+    if (state !== "playing") return;
+    if (gesture.active) return;
+    e.preventDefault();
+    audio.ensureContext();
+    gesture.active = true;
+    gesture.pointerId = e.pointerId;
+    gesture.startX = e.clientX;
+    gesture.startY = e.clientY;
+    gesture.anchorX = e.clientX;
+    gesture.anchorY = e.clientY;
+    gesture.startTime = performance.now();
+    gesture.dragged = false;
+    try {
+      boardCanvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture is unavailable
+    }
+  });
+
+  boardCanvas.addEventListener("pointermove", (e) => {
+    if (!gesture.active || e.pointerId !== gesture.pointerId) return;
+    if (state !== "playing") return;
+    e.preventDefault();
+
+    const cellPx = getCellPixelSize();
+    const moveStepX = cellPx * 0.72;
+    const moveStepY = cellPx * 0.62;
+
+    const totalDx = e.clientX - gesture.startX;
+    const totalDy = e.clientY - gesture.startY;
+    if (Math.abs(totalDx) > 10 || Math.abs(totalDy) > 10) {
+      gesture.dragged = true;
+    }
+
+    // Horizontal drag moves block left/right
+    let dx = e.clientX - gesture.anchorX;
+    while (Math.abs(dx) >= moveStepX) {
+      const dir = dx > 0 ? 1 : -1;
+      if (tryMove(dir, 0)) {
+        audio.playMove();
+      }
+      gesture.anchorX += dir * moveStepX;
+      dx = e.clientX - gesture.anchorX;
+      gesture.dragged = true;
+    }
+
+    // Downward drag soft-drops block faster
+    let dy = e.clientY - gesture.anchorY;
+    if (dy < 0) {
+      // Reset anchor when moving finger upward so next downward pull responds immediately
+      gesture.anchorY = e.clientY;
+    } else {
+      while (dy >= moveStepY) {
+        if (tryMove(0, 1)) {
+          addScore(1);
+          updateHUD();
+          audio.playSoftDrop();
+        }
+        gesture.anchorY += moveStepY;
+        dy = e.clientY - gesture.anchorY;
+        gesture.dragged = true;
+      }
+    }
+  });
+
+  function endBoardGesture(e, isCancel) {
+    if (!gesture.active || (e && e.pointerId !== gesture.pointerId)) return;
+    const wasTap = !isCancel && !gesture.dragged && (performance.now() - gesture.startTime) < 320;
+    gesture.active = false;
+    gesture.pointerId = null;
+
+    if (wasTap && state === "playing") {
+      tryRotate(1);
+    }
+  }
+
+  boardCanvas.addEventListener("pointerup", (e) => endBoardGesture(e, false));
+  boardCanvas.addEventListener("pointercancel", (e) => endBoardGesture(e, true));
+
   window.addEventListener("blur", () => {
     keysHeld.clear();
     touchHeld.clear();

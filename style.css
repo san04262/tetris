@@ -571,6 +571,18 @@ html, body {
   color: #dbe4ff;
 }
 
+.setting-label-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
 .setting-row.column {
   flex-direction: column;
   align-items: stretch;

@@ -15,6 +15,7 @@
   const ARR = 40;  // ms between auto-shifts
 
   const STORAGE_KEY = "neon_endless_tetris_best_v1";
+  const EASY_MODE_KEY = "neon_endless_tetris_easy_v1";
 
   // Tetromino definitions (4x4 rotation grids using standard SRS colors)
   const TETROMINOS = {
@@ -238,6 +239,7 @@
   };
 
   const PIECE_TYPES = Object.keys(TETROMINOS);
+  const EASY_PIECE_TYPES = PIECE_TYPES.filter((t) => t !== "S" && t !== "Z");
   const RAINBOW_PALETTE = ["#22f3ff", "#ff3cac", "#ffd166", "#4dff9e", "#c77dff", "#ff9f43", "#ffffff"];
 
   // DOM elements
@@ -280,6 +282,7 @@
   const restartBtn = document.getElementById("restartBtn");
   const bgmBtn = document.getElementById("bgmBtn");
   const sfxBtn = document.getElementById("sfxBtn");
+  const easyModeBtn = document.getElementById("easyModeBtn");
   const volumeSlider = document.getElementById("volumeSlider");
   const volumeText = document.getElementById("volumeText");
 
@@ -304,6 +307,7 @@
 
   let score = 0;
   let bestScore = loadBestScore();
+  let easyMode = loadEasyMode();
   let lines = 0;
   let combo = 0;
   let maxCombo = 0;
@@ -352,12 +356,37 @@
     }
   }
 
+  function loadEasyMode() {
+    try {
+      return localStorage.getItem(EASY_MODE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function saveEasyMode(enabled) {
+    try {
+      localStorage.setItem(EASY_MODE_KEY, enabled ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function getActivePiecePool() {
+    return easyMode ? EASY_PIECE_TYPES : PIECE_TYPES;
+  }
+
+  function updateEasyModeUI() {
+    easyModeBtn.classList.toggle("active", easyMode);
+    easyModeBtn.textContent = easyMode ? "ON" : "OFF";
+  }
+
   function createEmptyBoard() {
     return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   }
 
   function refillBag() {
-    const fresh = [...PIECE_TYPES];
+    const fresh = [...getActivePiecePool()];
     for (let i = fresh.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
@@ -1610,6 +1639,20 @@
     toggleSfx();
   });
 
+  easyModeBtn.addEventListener("click", () => {
+    easyMode = !easyMode;
+    saveEasyMode(easyMode);
+    updateEasyModeUI();
+
+    // Apply immediately to upcoming pieces
+    bag = [];
+    if (easyMode) {
+      nextQueue = nextQueue.filter((t) => t !== "S" && t !== "Z");
+    }
+    ensureNextQueue();
+    drawNextPreview();
+  });
+
   volumeSlider.addEventListener("input", (e) => {
     audio.ensureContext();
     const val = Number(e.target.value);
@@ -1633,6 +1676,7 @@
   restartBtn.addEventListener("click", startNewGame);
 
   // Init
+  updateEasyModeUI();
   initBgStars();
   updateHUD();
   renderBoard();

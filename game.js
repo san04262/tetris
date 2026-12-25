@@ -11,7 +11,7 @@
   const SOFT_DROP_INTERVAL = 45;
   const LOCK_DELAY = 480;
   const MAX_LOCK_RESETS = 15;
-  const DAS = 155; // ms before auto-shift starts
+  const DAS = 150; // ms before auto-shift starts
   const ARR = 40;  // ms between auto-shifts
 
   const STORAGE_KEY = "neon_endless_tetris_best_v1";
@@ -250,22 +250,16 @@
   const fxCanvas = document.getElementById("fxCanvas");
   const fxCtx = fxCanvas.getContext("2d");
 
-  const holdCanvas = document.getElementById("holdCanvas");
-  const holdCtx = holdCanvas.getContext("2d");
-
   const nextCanvas = document.getElementById("nextCanvas");
   const nextCtx = nextCanvas.getContext("2d");
 
   const boardFrame = document.getElementById("boardFrame");
   const scoreEl = document.getElementById("scoreValue");
-  const bestEl = document.getElementById("bestScore");
-  const linesEl = document.getElementById("linesCount");
+  const startBestEl = document.getElementById("startBestScore");
   const comboEl = document.getElementById("comboValue");
-  const maxComboEl = document.getElementById("maxCombo");
   const comboMeter = document.getElementById("comboMeter");
 
   const startOverlay = document.getElementById("startOverlay");
-  const pauseOverlay = document.getElementById("pauseOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
 
   const finalScoreEl = document.getElementById("finalScore");
@@ -275,15 +269,26 @@
   const newRecordBadge = document.getElementById("newRecordBadge");
 
   const startBtn = document.getElementById("startBtn");
-  const resumeBtn = document.getElementById("resumeBtn");
   const retryBtn = document.getElementById("retryBtn");
+
+  // Settings modal elements
+  const settingsBtn = document.getElementById("settingsBtn");
+  const settingsModal = document.getElementById("settingsModal");
+  const closeSettingsX = document.getElementById("closeSettingsX");
+  const closeSettingsBtn = document.getElementById("closeSettingsBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const restartBtn = document.getElementById("restartBtn");
   const bgmBtn = document.getElementById("bgmBtn");
   const sfxBtn = document.getElementById("sfxBtn");
-  const bgmIcon = document.getElementById("bgmIcon");
-  const sfxIcon = document.getElementById("sfxIcon");
   const volumeSlider = document.getElementById("volumeSlider");
+  const volumeText = document.getElementById("volumeText");
+
+  // Mobile touch buttons
+  const btnLeft = document.getElementById("btnLeft");
+  const btnRight = document.getElementById("btnRight");
+  const btnDown = document.getElementById("btnDown");
+  const btnRotate = document.getElementById("btnRotate");
+  const btnDrop = document.getElementById("btnDrop");
 
   const audio = new window.TetrisAudio();
 
@@ -296,8 +301,6 @@
   let bag = [];
   let nextQueue = [];
   let current = null;
-  let holdType = null;
-  let canHold = true;
 
   let score = 0;
   let bestScore = loadBestScore();
@@ -307,14 +310,16 @@
   let backToBack = false;
 
   let state = "ready"; // ready | playing | paused | gameover
+  let pausedBySettings = false;
   let dropTimer = 0;
   let lockTimer = 0;
   let lockResets = 0;
   let isGrounded = false;
   let lastFrameTime = 0;
 
-  // Input DAS/ARR
+  // Input DAS/ARR (shared by keyboard and touch buttons)
   const keysHeld = new Set();
+  const touchHeld = new Set();
   let moveDir = 0;
   let dasTimer = 0;
   let arrTimer = 0;
@@ -371,9 +376,9 @@
     }
   }
 
-  function spawnPiece(type = null) {
+  function spawnPiece() {
     ensureNextQueue();
-    const chosen = type || nextQueue.shift();
+    const chosen = nextQueue.shift();
     ensureNextQueue();
 
     current = {
@@ -392,7 +397,7 @@
       triggerGameOver();
       return false;
     }
-    drawPreviews();
+    drawNextPreview();
     return true;
   }
 
@@ -430,9 +435,7 @@
     if (!collides(nx, ny, current.rotation)) {
       current.x = nx;
       current.y = ny;
-      if (dy > 0) {
-        dropTimer = 0;
-      }
+      if (dy > 0) dropTimer = 0;
       if (isGrounded && lockResets < MAX_LOCK_RESETS) {
         lockTimer = 0;
         lockResets++;
@@ -446,7 +449,6 @@
   function tryRotate(dir) {
     if (!current || state !== "playing") return false;
     const newRot = (current.rotation + dir + 4) % 4;
-    // Basic wall kick offsets for snappy play
     const kicks = current.type === "I"
       ? [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [-1, -1], [1, -1]]
       : [[0, 0], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [0, 1]];
@@ -474,9 +476,7 @@
       return;
     }
     isGrounded = collides(current.x, current.y + 1, current.rotation);
-    if (!isGrounded) {
-      lockTimer = 0;
-    }
+    if (!isGrounded) lockTimer = 0;
   }
 
   function hardDrop() {
@@ -494,21 +494,6 @@
     audio.playHardDrop();
     addShake(3.2, 0.09);
     lockPiece();
-  }
-
-  function holdPiece() {
-    if (!current || !canHold || state !== "playing") return;
-    const prevHold = holdType;
-    holdType = current.type;
-    canHold = false;
-    audio.playHold();
-
-    if (prevHold) {
-      spawnPiece(prevHold);
-    } else {
-      spawnPiece();
-    }
-    drawPreviews();
   }
 
   function lockPiece() {
@@ -533,7 +518,6 @@
       }
     }
 
-    // Small landing spark
     spawnLandingDust(current);
 
     const clearedRows = findClearedRows();
@@ -546,7 +530,6 @@
       const baseTable = [0, 100, 300, 500, 800];
       let earned = baseTable[clearedRows.length];
 
-      // Endless combo bonus scales generously!
       const comboBonus = combo > 1 ? 50 * combo * (combo - 1) : 0;
       earned += comboBonus;
 
@@ -566,7 +549,6 @@
       audio.playLock();
     }
 
-    canHold = true;
     updateHUD();
     spawnPiece();
   }
@@ -615,8 +597,7 @@
       for (let c = 0; c < 4; c++) {
         if (!mat[r][c]) continue;
         const px = FX_OFFSET_X + (piece.x + c + 0.5) * BLOCK;
-        const count = 2;
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < 2; i++) {
           const yProgress = Math.random();
           const py = FX_OFFSET_Y + (fromY + r + (toY - fromY) * yProgress + 0.5) * BLOCK;
           particles.push({
@@ -673,7 +654,7 @@
 
     const intensity = Math.min(3.0, 0.85 + clearedRows.length * 0.28 + Math.max(0, currentCombo - 1) * 0.34);
 
-    // 1. Horizontal laser beams for each cleared row
+    // Laser beams
     for (const row of clearedRows) {
       const rowColor = currentCombo >= 2 || isTetris
         ? RAINBOW_PALETTE[(row + currentCombo) % RAINBOW_PALETTE.length]
@@ -686,7 +667,7 @@
         maxLife: 0.26 + Math.min(currentCombo, 5) * 0.03,
       });
 
-      // 2. Burst particles from every block in the cleared row
+      // Burst particles
       for (let c = 0; c < COLS; c++) {
         const cell = board[row][c];
         const baseColor = cell ? cell.color : "#22f3ff";
@@ -721,7 +702,7 @@
       }
     }
 
-    // 3. Expanding shockwave rings (spectacular on combos & Tetris!)
+    // Shockwave rings
     const ringCount = isTetris ? 3 : currentCombo >= 3 ? 3 : currentCombo >= 2 ? 2 : 1;
     for (let i = 0; i < ringCount; i++) {
       shockwaves.push({
@@ -738,7 +719,7 @@
       });
     }
 
-    // 4. Extra confetti fountain on combo >= 2 or Tetris
+    // Extra confetti fountain on combo >= 2 or Tetris
     if (currentCombo >= 2 || isTetris) {
       const extra = (isTetris ? 45 : 22) + Math.min(currentCombo, 10) * 14;
       for (let i = 0; i < extra; i++) {
@@ -762,7 +743,7 @@
       }
     }
 
-    // 5. Screen flash & shake scaled with combo
+    // Flash & shake
     flashAlpha = Math.min(0.55, 0.14 + clearedRows.length * 0.05 + Math.max(0, currentCombo - 1) * 0.07);
     flashColor = isTetris
       ? "#ffd166"
@@ -773,20 +754,19 @@
           : "#ffffff";
 
     addShake(
-      Math.min(16, 3.5 + clearedRows.length * 1.8 + Math.max(0, currentCombo - 1) * 2.2),
-      Math.min(0.42, 0.14 + clearedRows.length * 0.04 + Math.max(0, currentCombo - 1) * 0.04)
+      Math.min(14, 3.2 + clearedRows.length * 1.6 + Math.max(0, currentCombo - 1) * 2.0),
+      Math.min(0.4, 0.14 + clearedRows.length * 0.04 + Math.max(0, currentCombo - 1) * 0.04)
     );
 
-    // 6. Floating score & combo text popups
+    // Floating popups
     const labelMap = { 1: "SINGLE", 2: "DOUBLE", 3: "TRIPLE", 4: "TETRIS!" };
-    const mainText = labelMap[clearedRows.length] || "CLEAR!";
     popups.push({
       x: centerX,
       y: centerY - 10,
-      text: mainText,
+      text: labelMap[clearedRows.length] || "CLEAR!",
       sub: `+${earned.toLocaleString()}`,
       color: isTetris ? "#ffd166" : clearedRows.length >= 3 ? "#ff79d1" : "#6ef6ff",
-      scale: isTetris ? 1.35 : 1 + clearedRows.length * 0.08,
+      scale: isTetris ? 1.32 : 1 + clearedRows.length * 0.08,
       life: 1.05,
       maxLife: 1.05,
       vy: -56,
@@ -799,7 +779,7 @@
         text: `${currentCombo}x COMBO!`,
         sub: currentCombo >= 5 ? "UNSTOPPABLE!" : currentCombo >= 3 ? "AWESOME!" : "NICE CHAIN!",
         color: RAINBOW_PALETTE[currentCombo % RAINBOW_PALETTE.length],
-        scale: Math.min(1.65, 1.12 + currentCombo * 0.09),
+        scale: Math.min(1.6, 1.1 + currentCombo * 0.08),
         life: 1.25,
         maxLife: 1.25,
         vy: -74,
@@ -809,20 +789,15 @@
 
   function updateComboVisuals(pulsed) {
     comboEl.textContent = String(combo);
-    comboMeter.classList.toggle("active", combo >= 2);
+    comboMeter.classList.toggle("hidden", combo < 2);
 
     boardFrame.classList.remove("combo-1", "combo-2", "combo-3");
-    if (combo >= 4) {
-      boardFrame.classList.add("combo-3");
-    } else if (combo >= 2) {
-      boardFrame.classList.add("combo-2");
-    } else if (combo === 1) {
-      boardFrame.classList.add("combo-1");
-    }
+    if (combo >= 4) boardFrame.classList.add("combo-3");
+    else if (combo >= 2) boardFrame.classList.add("combo-2");
+    else if (combo === 1) boardFrame.classList.add("combo-1");
 
-    if (pulsed) {
+    if (pulsed && combo >= 2) {
       comboMeter.classList.remove("pulse");
-      // force reflow for restartable pop animation
       void comboMeter.offsetWidth;
       comboMeter.classList.add("pulse");
       setTimeout(() => comboMeter.classList.remove("pulse"), 180);
@@ -830,7 +805,6 @@
   }
 
   function updateFX(dt) {
-    // Particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
@@ -846,7 +820,6 @@
       p.alpha = Math.max(0, p.life / p.maxLife);
     }
 
-    // Shockwaves
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const s = shockwaves[i];
       s.life -= dt;
@@ -859,13 +832,11 @@
       s.radius = 16 + (s.maxRadius - 16) * eased;
     }
 
-    // Beams
     for (let i = beams.length - 1; i >= 0; i--) {
       beams[i].life -= dt;
       if (beams[i].life <= 0) beams.splice(i, 1);
     }
 
-    // Popups
     for (let i = popups.length - 1; i >= 0; i--) {
       const t = popups[i];
       t.life -= dt;
@@ -877,12 +848,10 @@
       t.vy *= 0.94;
     }
 
-    // Flash decay
     if (flashAlpha > 0) {
       flashAlpha = Math.max(0, flashAlpha - dt * 1.4);
     }
 
-    // Screen shake applied to boardFrame
     if (shakeTime > 0) {
       shakeTime = Math.max(0, shakeTime - dt);
       const decay = shakeTime > 0 ? shakeMag * Math.min(1, shakeTime * 5) : 0;
@@ -912,7 +881,6 @@
   function renderFX() {
     fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
 
-    // Beams
     for (const b of beams) {
       const a = Math.max(0, b.life / b.maxLife);
       fxCtx.save();
@@ -923,14 +891,13 @@
       const stretch = (1 - a) * 60;
       fxCtx.fillRect(
         FX_OFFSET_X - stretch,
-        b.y + (b.h * (1 - a)) * 0.25,
+        b.y + b.h * (1 - a) * 0.25,
         boardCanvas.width + stretch * 2,
         Math.max(4, b.h * (0.4 + 0.6 * a))
       );
       fxCtx.restore();
     }
 
-    // Shockwaves
     for (const s of shockwaves) {
       const a = Math.max(0, s.life / s.maxLife);
       fxCtx.save();
@@ -945,7 +912,6 @@
       fxCtx.restore();
     }
 
-    // Particles
     for (const p of particles) {
       fxCtx.save();
       fxCtx.globalAlpha = p.alpha;
@@ -973,7 +939,6 @@
       fxCtx.restore();
     }
 
-    // Popups
     for (const t of popups) {
       const progress = 1 - t.life / t.maxLife;
       const popScale = progress < 0.14 ? 0.65 + (progress / 0.14) * 0.55 : 1.2 - Math.min(0.2, (progress - 0.14) * 0.5);
@@ -1012,11 +977,11 @@
   function initBgStars() {
     bgCanvas.width = window.innerWidth;
     bgCanvas.height = window.innerHeight;
-    bgStars = Array.from({ length: 46 }, () => ({
+    bgStars = Array.from({ length: 42 }, () => ({
       x: Math.random() * bgCanvas.width,
       y: Math.random() * bgCanvas.height,
-      r: 0.9 + Math.random() * 2.2,
-      vy: 8 + Math.random() * 22,
+      r: 0.9 + Math.random() * 2.1,
+      vy: 8 + Math.random() * 20,
       color: RAINBOW_PALETTE[Math.floor(Math.random() * (RAINBOW_PALETTE.length - 1))],
       alpha: 0.14 + Math.random() * 0.34,
     }));
@@ -1052,11 +1017,9 @@
     const w = size - pad * 2;
     const r = 5;
 
-    // Outer glow
     targetCtx.shadowColor = spec.glow;
     targetCtx.shadowBlur = 10;
 
-    // Main fill gradient
     const grad = targetCtx.createLinearGradient(px, py, px + size, py + size);
     grad.addColorStop(0, spec.color);
     grad.addColorStop(1, spec.shade);
@@ -1065,14 +1028,12 @@
     roundRect(targetCtx, px + pad, py + pad, w, w, r);
     targetCtx.fill();
 
-    // Inner bevel shine
     targetCtx.shadowBlur = 0;
     targetCtx.strokeStyle = "rgba(255, 255, 255, 0.35)";
     targetCtx.lineWidth = 1.2;
     roundRect(targetCtx, px + pad + 1.5, py + pad + 1.5, w - 3, w - 3, r - 1);
     targetCtx.stroke();
 
-    // Top-left glossy highlight
     targetCtx.fillStyle = "rgba(255, 255, 255, 0.25)";
     roundRect(targetCtx, px + pad + 3, py + pad + 3, w - 6, Math.max(4, w * 0.26), 2.5);
     targetCtx.fill();
@@ -1093,14 +1054,12 @@
   function renderBoard() {
     ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
 
-    // Subtle dark arcade backdrop
     const bgGrad = ctx.createLinearGradient(0, 0, 0, boardCanvas.height);
     bgGrad.addColorStop(0, "#070b1e");
     bgGrad.addColorStop(1, "#040613");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
 
-    // Subtle grid lines
     ctx.strokeStyle = "rgba(130, 170, 255, 0.08)";
     ctx.lineWidth = 1;
     for (let x = 1; x < COLS; x++) {
@@ -1116,13 +1075,10 @@
       ctx.stroke();
     }
 
-    // Locked blocks
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const cell = board[r][c];
-        if (cell) {
-          drawBlock(ctx, c, r, BLOCK, cell, 1);
-        }
+        if (cell) drawBlock(ctx, c, r, BLOCK, cell, 1);
       }
     }
 
@@ -1130,7 +1086,6 @@
       const mat = getMatrix();
       const spec = TETROMINOS[current.type];
 
-      // Ghost piece
       const gy = getGhostY();
       if (gy !== current.y) {
         ctx.save();
@@ -1155,7 +1110,6 @@
         ctx.restore();
       }
 
-      // Active piece
       for (let r = 0; r < 4; r++) {
         for (let c = 0; c < 4; c++) {
           if (!mat[r][c]) continue;
@@ -1166,7 +1120,6 @@
       }
     }
 
-    // Board flash overlay on clears
     if (flashAlpha > 0) {
       ctx.save();
       ctx.globalAlpha = flashAlpha;
@@ -1201,36 +1154,25 @@
     targetCtx.translate(offsetX, offsetY);
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
-        if (mat[r][c]) {
-          drawBlock(targetCtx, c, r, size, spec, alpha);
-        }
+        if (mat[r][c]) drawBlock(targetCtx, c, r, size, spec, alpha);
       }
     }
     targetCtx.restore();
   }
 
-  function drawPreviews() {
-    // Hold
-    holdCtx.clearRect(0, 0, holdCanvas.width, holdCanvas.height);
-    if (holdType) {
-      drawMiniPiece(holdCtx, holdType, holdCanvas.width / 2, holdCanvas.height / 2, 22, canHold ? 1 : 0.4);
-    }
-
-    // Next 3
+  function drawNextPreview() {
     nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
-    const slotH = nextCanvas.height / 3;
-    for (let i = 0; i < 3; i++) {
-      const t = nextQueue[i];
-      if (!t) continue;
-      drawMiniPiece(nextCtx, t, nextCanvas.width / 2, slotH * (i + 0.5), i === 0 ? 22 : 19, i === 0 ? 1 : 0.85);
+    if (nextQueue[0]) {
+      drawMiniPiece(nextCtx, nextQueue[0], nextCanvas.width / 2, 26, 13, 1);
+    }
+    if (nextQueue[1]) {
+      drawMiniPiece(nextCtx, nextQueue[1], nextCanvas.width / 2, 68, 11, 0.72);
     }
   }
 
   function updateHUD() {
     scoreEl.textContent = score.toLocaleString();
-    bestEl.textContent = bestScore.toLocaleString();
-    linesEl.textContent = lines.toLocaleString();
-    maxComboEl.textContent = String(maxCombo);
+    startBestEl.textContent = bestScore.toLocaleString();
     comboEl.textContent = String(combo);
   }
 
@@ -1240,14 +1182,13 @@
     board = createEmptyBoard();
     bag = [];
     nextQueue = [];
-    holdType = null;
-    canHold = true;
 
     score = 0;
     lines = 0;
     combo = 0;
     maxCombo = 0;
     backToBack = false;
+    pausedBySettings = false;
 
     particles.length = 0;
     shockwaves.length = 0;
@@ -1262,13 +1203,13 @@
     pauseBtn.disabled = false;
     pauseBtn.textContent = "일시정지";
     startOverlay.classList.add("hidden");
-    pauseOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
+    settingsModal.classList.add("hidden");
 
     updateComboVisuals(false);
     updateHUD();
     spawnPiece();
-    drawPreviews();
+    drawNextPreview();
 
     audio.resetBgm();
     audio.startBgm();
@@ -1277,12 +1218,34 @@
   function togglePause() {
     if (state === "playing") {
       state = "paused";
-      pauseOverlay.classList.remove("hidden");
       pauseBtn.textContent = "계속하기";
       audio.stopBgm();
     } else if (state === "paused") {
       state = "playing";
-      pauseOverlay.classList.add("hidden");
+      pausedBySettings = false;
+      pauseBtn.textContent = "일시정지";
+      lastFrameTime = performance.now();
+      audio.startBgm();
+    }
+  }
+
+  function openSettings() {
+    audio.ensureContext();
+    if (state === "playing") {
+      state = "paused";
+      pausedBySettings = true;
+      pauseBtn.textContent = "계속하기";
+      audio.stopBgm();
+    }
+    pauseBtn.disabled = state === "ready" || state === "gameover";
+    settingsModal.classList.remove("hidden");
+  }
+
+  function closeSettings() {
+    settingsModal.classList.add("hidden");
+    if (pausedBySettings && state === "paused") {
+      state = "playing";
+      pausedBySettings = false;
       pauseBtn.textContent = "일시정지";
       lastFrameTime = performance.now();
       audio.startBgm();
@@ -1291,6 +1254,7 @@
 
   function triggerGameOver() {
     state = "gameover";
+    pausedBySettings = false;
     pauseBtn.disabled = true;
     audio.stopBgm();
     audio.playGameOver();
@@ -1300,31 +1264,32 @@
     finalBestEl.textContent = bestScore.toLocaleString();
     finalLinesEl.textContent = lines.toLocaleString();
     finalComboEl.textContent = String(maxCombo);
+    startBestEl.textContent = bestScore.toLocaleString();
     newRecordBadge.classList.toggle("hidden", !isNewRecord);
     gameOverOverlay.classList.remove("hidden");
   }
 
   // ============== MAIN LOOP ==============
 
+  function isSoftDropping() {
+    return keysHeld.has("ArrowDown") || touchHeld.has("down");
+  }
+
   function updateGame(dt) {
     if (state !== "playing" || !current) return;
 
-    // Horizontal DAS/ARR movement
     if (moveDir !== 0) {
       dasTimer += dt * 1000;
       if (dasTimer >= DAS) {
         arrTimer += dt * 1000;
         while (arrTimer >= ARR) {
           arrTimer -= ARR;
-          if (tryMove(moveDir, 0)) {
-            audio.playMove();
-          }
+          if (tryMove(moveDir, 0)) audio.playMove();
         }
       }
     }
 
-    // Soft drop or fixed endless speed (does NOT speed up over time)
-    const softDropping = keysHeld.has("ArrowDown");
+    const softDropping = isSoftDropping();
     const interval = softDropping ? SOFT_DROP_INTERVAL : FIXED_DROP_INTERVAL;
 
     dropTimer += dt * 1000;
@@ -1344,9 +1309,7 @@
     updateGroundedState();
     if (isGrounded) {
       lockTimer += dt * 1000;
-      if (lockTimer >= LOCK_DELAY) {
-        lockPiece();
-      }
+      if (lockTimer >= LOCK_DELAY) lockPiece();
     }
   }
 
@@ -1366,9 +1329,9 @@
 
   // ============== INPUT HANDLING ==============
 
-  function setHorizontalDirection() {
-    const left = keysHeld.has("ArrowLeft");
-    const right = keysHeld.has("ArrowRight");
+  function syncHorizontalDirection() {
+    const left = keysHeld.has("ArrowLeft") || touchHeld.has("left");
+    const right = keysHeld.has("ArrowRight") || touchHeld.has("right");
     if (left && !right) moveDir = -1;
     else if (right && !left) moveDir = 1;
     else moveDir = 0;
@@ -1376,9 +1339,13 @@
 
   document.addEventListener("keydown", (e) => {
     const code = e.code;
-    const preventCodes = ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Space"];
-    if (preventCodes.includes(code)) {
+    if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "Space"].includes(code)) {
       e.preventDefault();
+    }
+
+    if (code === "Escape" && !settingsModal.classList.contains("hidden")) {
+      closeSettings();
+      return;
     }
 
     if (code === "KeyM" && !e.repeat) {
@@ -1387,7 +1354,10 @@
     }
 
     if (code === "KeyP" && !e.repeat) {
-      if (state === "playing" || state === "paused") togglePause();
+      if (state === "playing" || state === "paused") {
+        if (!settingsModal.classList.contains("hidden")) closeSettings();
+        else togglePause();
+      }
       return;
     }
 
@@ -1419,8 +1389,6 @@
         tryRotate(-1);
       } else if (code === "Space") {
         hardDrop();
-      } else if (code === "KeyC" || code === "ShiftLeft" || code === "ShiftRight") {
-        holdPiece();
       }
     }
   });
@@ -1429,7 +1397,7 @@
     keysHeld.delete(e.code);
     if (e.code === "ArrowLeft" || e.code === "ArrowRight") {
       const prevDir = moveDir;
-      setHorizontalDirection();
+      syncHorizontalDirection();
       if (moveDir !== prevDir) {
         dasTimer = 0;
         arrTimer = 0;
@@ -1437,8 +1405,76 @@
     }
   });
 
+  // Mobile touch button binding (supports hold for left/right/down)
+  function bindHoldButton(btn, keyName, onPress) {
+    const start = (e) => {
+      e.preventDefault();
+      audio.ensureContext();
+      btn.classList.add("pressed");
+      if (state !== "playing") return;
+      if (!touchHeld.has(keyName)) {
+        touchHeld.add(keyName);
+        if (onPress) onPress();
+        syncHorizontalDirection();
+        if (keyName === "left" || keyName === "right") {
+          dasTimer = 0;
+          arrTimer = 0;
+        }
+      }
+    };
+
+    const end = (e) => {
+      if (e) e.preventDefault();
+      btn.classList.remove("pressed");
+      touchHeld.delete(keyName);
+      if (keyName === "left" || keyName === "right") {
+        const prevDir = moveDir;
+        syncHorizontalDirection();
+        if (moveDir !== prevDir) {
+          dasTimer = 0;
+          arrTimer = 0;
+        }
+      }
+    };
+
+    btn.addEventListener("pointerdown", start);
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointercancel", end);
+    btn.addEventListener("pointerleave", end);
+  }
+
+  function bindTapButton(btn, onTap) {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      audio.ensureContext();
+      btn.classList.add("pressed");
+      if (state === "playing") onTap();
+    });
+    const release = () => btn.classList.remove("pressed");
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointercancel", release);
+    btn.addEventListener("pointerleave", release);
+  }
+
+  bindHoldButton(btnLeft, "left", () => {
+    if (tryMove(-1, 0)) audio.playMove();
+  });
+  bindHoldButton(btnRight, "right", () => {
+    if (tryMove(1, 0)) audio.playMove();
+  });
+  bindHoldButton(btnDown, "down", () => {
+    if (tryMove(0, 1)) {
+      addScore(1);
+      updateHUD();
+      audio.playSoftDrop();
+    }
+  });
+  bindTapButton(btnRotate, () => tryRotate(1));
+  bindTapButton(btnDrop, () => hardDrop());
+
   window.addEventListener("blur", () => {
     keysHeld.clear();
+    touchHeld.clear();
     moveDir = 0;
   });
 
@@ -1449,17 +1485,15 @@
     const next = !audio.bgmEnabled;
     audio.setBgmEnabled(next);
     bgmBtn.classList.toggle("active", next);
-    bgmIcon.textContent = next ? "♫" : "✕";
-    if (next && state === "playing") {
-      audio.startBgm();
-    }
+    bgmBtn.textContent = next ? "ON" : "OFF";
+    if (next && state === "playing") audio.startBgm();
   }
 
   function toggleSfx() {
     const next = !audio.sfxEnabled;
     audio.setSfxEnabled(next);
     sfxBtn.classList.toggle("active", next);
-    sfxIcon.textContent = next ? "🔊" : "🔇";
+    sfxBtn.textContent = next ? "ON" : "OFF";
   }
 
   bgmBtn.addEventListener("click", () => {
@@ -1474,20 +1508,30 @@
 
   volumeSlider.addEventListener("input", (e) => {
     audio.ensureContext();
-    audio.setVolume(Number(e.target.value) / 100);
+    const val = Number(e.target.value);
+    audio.setVolume(val / 100);
+    volumeText.textContent = `${val}%`;
   });
 
-  // Buttons
+  // Buttons & Modal
   startBtn.addEventListener("click", startNewGame);
-  resumeBtn.addEventListener("click", togglePause);
   retryBtn.addEventListener("click", startNewGame);
-  pauseBtn.addEventListener("click", togglePause);
+  settingsBtn.addEventListener("click", openSettings);
+  closeSettingsX.addEventListener("click", closeSettings);
+  closeSettingsBtn.addEventListener("click", closeSettings);
+  settingsModal.addEventListener("click", (e) => {
+    if (e.target === settingsModal) closeSettings();
+  });
+  pauseBtn.addEventListener("click", () => {
+    pausedBySettings = false;
+    togglePause();
+  });
   restartBtn.addEventListener("click", startNewGame);
 
   // Init
   initBgStars();
   updateHUD();
   renderBoard();
-  drawPreviews();
+  drawNextPreview();
   requestAnimationFrame(loop);
 })();
